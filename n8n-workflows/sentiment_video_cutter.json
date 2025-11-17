@@ -1,0 +1,98 @@
+{
+  "name": "Sentiment Video Cutter",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "sentiment-cuts",
+        "options": {
+          "response": 200,
+          "responseData": {
+            "response": "json",
+            "responseToReturn": "allEntries"
+          }
+        }
+      },
+      "id": "Webhook_Entry",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [260, 300]
+    },
+    {
+      "parameters": {
+        "url": "https://agentic-325fdb32.vercel.app/api/sentiment-cuts",
+        "responseFormat": "json",
+        "options": {},
+        "allowUnauthorizedCerts": false,
+        "jsonParameters": true,
+        "sendBody": true,
+        "specifyBody": true,
+        "bodyParametersJson": "={{JSON.stringify($json)}}",
+        "method": "POST"
+      },
+      "id": "HTTP_Sentiment",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [540, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "// Extract clips and compose ffmpeg commands\nconst clips = items[0].json.clips || [];\nconst videoPath = $json.videoPath || '/data/input.mp4';\nconst outputDir = $json.outputDir || '/data/output';\nconst cmds = clips.map((c, i) => {\n  const ss = Number(c.start).toFixed(3);\n  const t = (Number(c.end) - Number(c.start)).toFixed(3);\n  const label = c.label || 'clip';\n  const idx = String(i + 1).padStart(2, '0');\n  return `ffmpeg -y -i \"${videoPath}\" -ss ${ss} -t ${t} -c copy \"${outputDir}/clip_${idx}_${label}.mp4\"`;\n});\nreturn [{ json: { ...items[0].json, clips, ffmpegCommands: cmds, srt: items[0].json.srt, edl: items[0].json.edl } }];"
+      },
+      "id": "Function_Prepare",
+      "name": "Function Prepare",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [800, 300]
+    },
+    {
+      "parameters": {
+        "command": "bash",
+        "arguments": "-lc",
+        "options": {
+          "output": "json",
+          "workingDirectory": "/data"
+        },
+        "stdin": "={{$json.ffmpegCommands.join(' && ')}}"
+      },
+      "id": "Exec_FFmpeg",
+      "name": "Execute FFmpeg",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1060, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          { "node": "HTTP Request", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          { "node": "Function Prepare", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Function Prepare": {
+      "main": [
+        [
+          { "node": "Execute FFmpeg", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": {},
+  "pinData": {},
+  "meta": {
+    "templateCredsSetup": []
+  },
+  "active": false
+}
